@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { Desearch } from 'desearch-js';
 import {
   aiSearch,
   desearchTools,
+  search,
   webCrawl,
   webLinksSearch,
   webSearch,
@@ -14,6 +15,7 @@ const ctx = { toolCallId: 't1', messages: [], context: {} };
 
 function fakeClient() {
   return {
+    search: vi.fn(async () => ({ results: [{ title: 'Example', url: 'https://example.org' }] })),
     aiSearch: vi.fn(async () => ({ text: 'summary' })),
     webSearch: vi.fn(async () => ({ data: [{ title: 'a', link: 'https://a', snippet: 's' }] })),
     aiWebLinksSearch: vi.fn(async () => ({ search_results: [] })),
@@ -27,12 +29,13 @@ const parse = (t: { inputSchema: unknown }, input: unknown) =>
   (t.inputSchema as { parse: (v: unknown) => unknown }).parse(input);
 
 describe('tool factories', () => {
-  it('desearchTools returns all six tools by default', () => {
+  it('desearchTools defaults to Search API and non-legacy tools', () => {
     const tools = desearchTools({ apiKey: 'test' });
-    expect(Object.keys(tools).sort()).toEqual(
-      ['aiSearch', 'webCrawl', 'webLinksSearch', 'webSearch', 'xLinksSearch', 'xSearch'].sort(),
-    );
+    expectTypeOf<keyof typeof tools>().toEqualTypeOf<'search' | 'webSearch' | 'xSearch' | 'webCrawl'>();
+    expect(Object.keys(tools).sort()).toEqual(['search', 'webCrawl', 'webSearch', 'xSearch']);
     for (const t of Object.values(tools)) {
+      expect(t.title).toBeTruthy();
+      expect(t.metadata?.readOnlyHint).toBe(true);
       expect(typeof t.description).toBe('string');
       expect(typeof t.execute).toBe('function');
     }
@@ -43,14 +46,45 @@ describe('tool factories', () => {
     expect(Object.keys(tools)).toEqual(['webSearch', 'xSearch']);
   });
 
+  it('keeps legacy tools available by explicit selection alongside search', async () => {
+    const c = fakeClient();
+    const tools = desearchTools({
+      client: c as unknown as Desearch,
+      include: ['search', 'aiSearch', 'webLinksSearch', 'xLinksSearch'],
+    });
+    expect(Object.keys(tools)).toEqual(['search', 'aiSearch', 'webLinksSearch', 'xLinksSearch']);
+    for (const legacy of [tools.aiSearch, tools.webLinksSearch, tools.xLinksSearch]) {
+      expect(legacy.description).toContain('existing customers only');
+      await legacy.execute({ prompt: 'p' }, ctx);
+    }
+    expect(c.aiSearch).toHaveBeenCalledOnce();
+    expect(c.aiWebLinksSearch).toHaveBeenCalledOnce();
+    expect(c.aiXLinksSearch).toHaveBeenCalledOnce();
+    expect(c.search).not.toHaveBeenCalled();
+  });
+
   it('throws a clear error when no key is set, only at execute time', async () => {
     const saved = process.env.DESEARCH_API_KEY;
     delete process.env.DESEARCH_API_KEY;
     try {
+      await expect(desearchTools().search.execute({ query: 'q' }, ctx)).rejects.toThrow(/DESEARCH_API_KEY/);
       const t = webSearch();
       await expect(t.execute!({ query: 'q', start: 0 }, ctx)).rejects.toThrow(/DESEARCH_API_KEY/);
     } finally {
       if (saved !== undefined) process.env.DESEARCH_API_KEY = saved;
+    }
+  });
+
+  it('validates Search API input', () => {
+    const t = search();
+    expect(parse(t, { query: '  q  ' })).toEqual({ query: 'q' });
+    for (const input of [
+      { query: ' ' },
+      { query: 'a'.repeat(2001) },
+      { query: 'q', count: 5 },
+      { query: 'q', mode: 'bad' },
+    ]) {
+      expect(() => parse(t, input)).toThrow();
     }
   });
 
@@ -65,6 +99,22 @@ describe('tool factories', () => {
 describe('execute maps input to desearch-js', () => {
   const c = fakeClient();
   const client = c as unknown as Desearch;
+
+  it('uses the Search API and preserves its response', async () => {
+    const input = { query: 'q', mode: 'fast', count: 15, highlights: false } as const;
+    const result = await desearchTools({ client }).search.execute(input, ctx);
+    expect(c.search).toHaveBeenCalledWith(input);
+    expect(result).toEqual({ results: [{ title: 'Example', url: 'https://example.org' }] });
+    await search({ client }).execute({ query: 'q' }, ctx);
+    expect(c.search).toHaveBeenLastCalledWith({ query: 'q' });
+  });
+
+  it('keeps echoed credentials out of Search API errors', async () => {
+    const apiKey = crypto.randomUUID();
+    c.search.mockRejectedValueOnce(new Error(`HTTP 401: ${apiKey}`));
+    await expect(desearchTools({ client, apiKey }).search.execute({ query: 'q' }, ctx))
+      .rejects.toThrow(/^Desearch Search API failed \(HTTP 401\)\.$/);
+  });
 
   it('aiSearch', async () => {
     await aiSearch({ client }).execute!(

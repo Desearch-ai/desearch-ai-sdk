@@ -35,7 +35,7 @@ jobs:
           npm pack
           mkdir -p /tmp/smoke && cd /tmp/smoke && npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/desearch-ai-sdk-*.tgz ai zod
-          node -e "import('desearch-ai-sdk').then(m => { const t = m.desearchTools({ apiKey: 'x' }); if (Object.keys(t).length !== 6) process.exit(1); console.log('ESM ok') })"
+          node -e "import('desearch-ai-sdk').then(m => { const t = m.desearchTools({ apiKey: 'x' }); require('node:assert/strict').deepEqual(Object.keys(t).sort(), ['search', 'webCrawl', 'webSearch', 'xSearch']); console.log('ESM ok') })"
           node -e "const m = require('desearch-ai-sdk'); if (typeof m.webSearch !== 'function') process.exit(1); console.log('CJS ok')"
 
   live:

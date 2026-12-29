@@ -2,6 +2,8 @@ import type { Desearch } from 'desearch-js';
 import { resolveClient, type DesearchToolOptions } from './client';
 import {
   aiSearch,
+  defaultToolFactories,
+  search,
   toolFactories,
   webCrawl,
   webLinksSearch,
@@ -13,11 +15,13 @@ import {
 
 export interface DesearchToolsOptions<T extends DesearchToolName = DesearchToolName>
   extends DesearchToolOptions {
-  /** Only include these tools. Defaults to all six. */
+  /** Only include these tools. Omit to use the default tools. Legacy tools require explicit selection. */
   include?: T[];
 }
 
-export type DesearchTools<T extends DesearchToolName = DesearchToolName> = {
+type DefaultToolName = keyof typeof defaultToolFactories;
+
+export type DesearchTools<T extends DesearchToolName = DefaultToolName> = {
   [K in T]: ReturnType<(typeof toolFactories)[K]>;
 };
 
@@ -25,9 +29,14 @@ export type DesearchTools<T extends DesearchToolName = DesearchToolName> = {
  * Desearch tools as an object for the `tools` option of generateText or streamText.
  * All tools share one desearch-js client, created on the first call.
  */
-export function desearchTools<T extends DesearchToolName = DesearchToolName>(
-  options: DesearchToolsOptions<T> = {},
-): DesearchTools<T> {
+export function desearchTools(options?: DesearchToolOptions & { include?: undefined }): DesearchTools;
+export function desearchTools<T extends DesearchToolName>(
+  options: DesearchToolsOptions<T> & { include: T[] },
+): DesearchTools<T>;
+export function desearchTools<T extends DesearchToolName>(
+  options: DesearchToolsOptions<T>,
+): Partial<DesearchTools<T | DefaultToolName>>;
+export function desearchTools(options: DesearchToolsOptions = {}): Partial<DesearchTools<DesearchToolName>> {
   const { include, ...clientOptions } = options;
   let client: Desearch | undefined;
   const shared: DesearchToolOptions = {
@@ -35,15 +44,15 @@ export function desearchTools<T extends DesearchToolName = DesearchToolName>(
       return (client ??= resolveClient(clientOptions));
     },
   };
-  const names = (include ?? Object.keys(toolFactories)) as T[];
+  const names = include ?? (Object.keys(defaultToolFactories) as DefaultToolName[]);
   const out: Record<string, unknown> = {};
   for (const name of names) {
     const factory = toolFactories[name];
     if (!factory) throw new Error(`Unknown Desearch tool: ${String(name)}`);
     out[name] = factory(shared);
   }
-  return out as DesearchTools<T>;
+  return out;
 }
 
-export { aiSearch, webSearch, webLinksSearch, xSearch, xLinksSearch, webCrawl };
+export { search, aiSearch, webSearch, webLinksSearch, xSearch, xLinksSearch, webCrawl };
 export type { DesearchToolOptions, DesearchToolName };

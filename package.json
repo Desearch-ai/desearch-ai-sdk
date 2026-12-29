@@ -1,10 +1,10 @@
 {
   "name": "desearch-ai-sdk",
   "version": "0.1.0",
-  "description": "Desearch search tools for the AI SDK: AI search, web search, X search, link search and page fetch.",
+  "description": "Desearch tools for the AI SDK with the Search API, web search, X search and page fetch.",
   "license": "MIT",
   "author": "Desearch",
-  "homepage": "https://desearch.ai",
+  "homepage": "https://desearch.ai/?utm_source=desearch-ai-sdk&utm_medium=referral&utm_campaign=package",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Desearch-ai/desearch-ai-sdk.git"
@@ -43,7 +43,7 @@
     "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
-    "desearch-js": "^1.6.0"
+    "desearch-js": "^1.16.0"
   },
   "peerDependencies": {
     "ai": "^7.0.0",

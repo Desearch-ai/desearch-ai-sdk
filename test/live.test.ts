@@ -11,9 +11,18 @@ const summary = (v: unknown) => {
 
 describe.skipIf(!hasKey)('live Desearch calls', () => {
   const t = desearchTools();
+  const legacy = desearchTools({ include: ['aiSearch', 'webLinksSearch', 'xLinksSearch'] });
+
+  it('search', async () => {
+    const response = await t.search.execute({ query: 'Bittensor subnet 22' }, ctx);
+    if (!('results' in response)) throw new Error('Expected a Search API response');
+    expect(response.results.length).toBeGreaterThan(0);
+    expect(response.results[0].url).toMatch(/^https?:\/\//);
+    expect(response.results[0].title).toBeTruthy();
+  }, 60_000);
 
   it('aiSearch', async () => {
-    const r = (await t.aiSearch.execute!(
+    const r = (await legacy.aiSearch.execute!(
       { prompt: 'What is Bittensor?', tools: ['web'], dateFilter: 'PAST_MONTH', resultType: 'LINKS_WITH_FINAL_SUMMARY' },
       ctx,
     )) as Record<string, unknown>;
@@ -32,7 +41,7 @@ describe.skipIf(!hasKey)('live Desearch calls', () => {
   }, 60_000);
 
   it('webLinksSearch', async () => {
-    const r = await t.webLinksSearch.execute!({ prompt: 'Bittensor subnets', tools: ['web'], count: 10 }, ctx);
+    const r = await legacy.webLinksSearch.execute!({ prompt: 'Bittensor subnets', tools: ['web'], count: 10 }, ctx);
     console.log('webLinksSearch:', summary(r));
     expect(JSON.stringify(r)).toMatch(/https?:\/\//);
   }, 120_000);
@@ -44,7 +53,7 @@ describe.skipIf(!hasKey)('live Desearch calls', () => {
   }, 60_000);
 
   it('xLinksSearch', async () => {
-    const r = await t.xLinksSearch.execute!({ prompt: 'Bittensor news', count: 10 }, ctx);
+    const r = await legacy.xLinksSearch.execute!({ prompt: 'Bittensor news', count: 10 }, ctx);
     console.log('xLinksSearch:', summary(r));
     expect(JSON.stringify(r)).toMatch(/x\.com|twitter\.com/);
   }, 120_000);
