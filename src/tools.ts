@@ -15,12 +15,40 @@ const dateFilters = [
   'PAST_2_YEARS',
 ] as const;
 
-/** AI search across web, X, Reddit, YouTube, Hacker News, Wikipedia and arXiv, with links and a summary. */
+/** Search the web index through the Desearch Search API. */
+export function search(options: DesearchToolOptions = {}) {
+  const client = lazyClient(options);
+  return tool({
+    title: 'Desearch Search API',
+    metadata: { readOnlyHint: true },
+    description: 'Search the web with the Desearch Search API. Returns ranked pages with titles, URLs and optional highlights.',
+    inputSchema: z.object({
+      query: z.string().trim().min(1).max(2000).describe('The search query.'),
+      mode: z.enum(['fast', 'balanced']).optional(),
+      count: z.literal([10, 15, 20]).optional().describe('Number of results to request.'),
+      highlights: z.boolean().optional().describe('Include matching passages.'),
+    }),
+    execute: async ({ query, mode, count, highlights }) => {
+      const sdk = client();
+      try {
+        return await sdk.search({ query, mode, count, highlights });
+      } catch (error) {
+        // The SDK includes the response body in errors. Keep it out of model and application logs.
+        const status = error instanceof Error && error.message.match(/^HTTP (\d{3}):/);
+        throw new Error(status ? `Desearch Search API failed (HTTP ${status[1]}).` : 'Desearch Search API failed.');
+      }
+    },
+  });
+}
+
+/** @deprecated Legacy AI Search for existing customers only. */
 export function aiSearch(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
+    title: 'Legacy AI Search',
+    metadata: { readOnlyHint: true },
     description:
-      'Search several sources at once (web, X, Reddit, YouTube, Hacker News, Wikipedia, arXiv) with Desearch AI search. Returns result links grouped by source plus a written summary.',
+      'Legacy AI Search for existing customers only. Returns links grouped by source and an optional summary.',
     inputSchema: z.object({
       prompt: z.string().min(1).describe('The search prompt or question.'),
       tools: z
@@ -50,6 +78,8 @@ export function aiSearch(options: DesearchToolOptions = {}) {
 export function webSearch(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
+    title: 'Web search',
+    metadata: { readOnlyHint: true },
     description: 'Search the web with Desearch. Returns a page of results with title, link and snippet.',
     inputSchema: z.object({
       query: z.string().min(1).describe('The search query.'),
@@ -64,12 +94,14 @@ export function webSearch(options: DesearchToolOptions = {}) {
   });
 }
 
-/** AI-ranked links from web sources (no X). */
+/** @deprecated Legacy AI Search web links for existing customers only. */
 export function webLinksSearch(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
+    title: 'Legacy AI Search web links',
+    metadata: { readOnlyHint: true },
     description:
-      'Find relevant links for a prompt across web sources (web, Hacker News, Reddit, Wikipedia, YouTube, arXiv) with Desearch. Returns links without a summary.',
+      'Legacy AI Search for existing customers only. Returns web links without a summary.',
     inputSchema: z.object({
       prompt: z.string().min(1).describe('What to find links for.'),
       tools: z.array(z.enum(webSources)).min(1).optional().describe('Sources to search. Defaults to ["web"].'),
@@ -84,6 +116,8 @@ export function webLinksSearch(options: DesearchToolOptions = {}) {
 export function xSearch(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
+    title: 'X search',
+    metadata: { readOnlyHint: true },
     description:
       'Search posts on X (Twitter) with Desearch. Supports sort order, author, date range, language and minimum likes filters.',
     inputSchema: z.object({
@@ -110,11 +144,13 @@ export function xSearch(options: DesearchToolOptions = {}) {
   });
 }
 
-/** AI-ranked links to X posts for a prompt. */
+/** @deprecated Legacy AI Search X links for existing customers only. */
 export function xLinksSearch(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
-    description: 'Find links to X (Twitter) posts relevant to a prompt with Desearch AI search.',
+    title: 'Legacy AI Search X links',
+    metadata: { readOnlyHint: true },
+    description: 'Legacy AI Search for existing customers only. Returns links to X posts.',
     inputSchema: z.object({
       prompt: z.string().min(1).describe('What to find X posts about.'),
       count: z.number().int().min(10).max(200).optional().describe('Number of results (10 to 200).'),
@@ -127,6 +163,8 @@ export function xLinksSearch(options: DesearchToolOptions = {}) {
 export function webCrawl(options: DesearchToolOptions = {}) {
   const client = lazyClient(options);
   return tool({
+    title: 'Fetch a web page',
+    metadata: { readOnlyHint: true },
     description: 'Fetch a public web page with Desearch and return its content as plain text (default) or HTML.',
     inputSchema: z.object({
       url: z.string().url().describe('Public URL to fetch.'),
@@ -136,13 +174,7 @@ export function webCrawl(options: DesearchToolOptions = {}) {
   });
 }
 
-export const toolFactories = {
-  aiSearch,
-  webSearch,
-  webLinksSearch,
-  xSearch,
-  xLinksSearch,
-  webCrawl,
-} as const;
+export const defaultToolFactories = { search, webSearch, xSearch, webCrawl };
+export const toolFactories = { ...defaultToolFactories, aiSearch, webLinksSearch, xLinksSearch };
 
 export type DesearchToolName = keyof typeof toolFactories;

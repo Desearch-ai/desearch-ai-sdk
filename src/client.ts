@@ -14,7 +14,7 @@ export function resolveClient(options: DesearchToolOptions = {}): Desearch {
     (typeof process !== 'undefined' ? process.env?.DESEARCH_API_KEY : undefined);
   if (!apiKey) {
     throw new Error(
-      'Missing Desearch API key. Pass { apiKey } or set the DESEARCH_API_KEY environment variable. Get a key at https://console.desearch.ai/api-keys',
+      'Missing Desearch API key. Pass { apiKey } or set the DESEARCH_API_KEY environment variable. Get a key at https://console.desearch.ai/api-keys?utm_source=desearch-ai-sdk&utm_medium=referral&utm_campaign=setup',
     );
   }
   return new Desearch(apiKey);
